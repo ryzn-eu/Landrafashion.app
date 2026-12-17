@@ -532,6 +532,27 @@ html body .lf-skin .lf-row{padding:6px 14px 20px;margin:0 -14px}
 html body .lf-skin .lf-w{box-shadow:none;background:linear-gradient(145deg,color-mix(in srgb,var(--a) 85%,transparent),color-mix(in srgb,var(--b) 90%,transparent))}
 html body .lf-skin .lf-big,html body .lf-skin .lf-insp,html body .lf-skin .lf-pal,html body .lf-skin .lf-search{box-shadow:none}
 </style>
+<style id="lf-lifecycle-css">
+.lf-life-screen,.lf-life-staff-overlay{position:fixed;inset:0;z-index:99980;overflow:auto;overscroll-behavior:contain;display:grid;place-items:center;min-height:100%;padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 12%,#142a50 0%,#080f20 52%,#030710 100%);color:#eaf1ff;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.lf-life-screen{height:100dvh}.lf-life-staff-overlay{background:rgba(2,7,17,.88);backdrop-filter:blur(8px)}
+.lf-life-card{box-sizing:border-box;width:min(100%,520px);border:1px solid #2d4361;background:linear-gradient(150deg,#111e35,#0b1425);border-radius:24px;padding:clamp(20px,5vw,36px);box-shadow:0 24px 80px #0008;display:flex;flex-direction:column;gap:15px;text-align:start;color:#eaf1ff}
+.lf-life-card h1{font-weight:750;font-size:clamp(23px,5vw,30px);line-height:1.15;letter-spacing:-.03em;color:#f5f8ff;margin:0}
+.lf-life-card p{font-size:14px;line-height:1.55;color:#d9e3f3;margin:0}
+.lf-life-divider{height:1px;background:#2d4361;margin:2px 0}
+.lf-life-clock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;direction:ltr}
+.lf-life-clock>div{border:1px solid #3b4e6a;background:#060e1e;border-radius:12px;padding:10px 3px;text-align:center;min-width:0}
+.lf-life-clock strong{display:block;color:#ffb36b;font:700 clamp(24px,6.8vw,40px)/1.15 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lf-life-clock small{display:block;color:#c5d2e7;font-size:10px;overflow-wrap:anywhere;margin-top:3px}
+.lf-life-date{font-size:12px;color:#a9bfdf;text-align:center}
+.lf-life-info{padding:13px;border:1px solid #3d5069;border-radius:12px;background:#17263d;color:#e0e9fa!important}
+.lf-life-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lf-life-primary,.lf-life-logout{font:600 13px system-ui,sans-serif;cursor:pointer;border-radius:10px;padding:11px 15px;border:1px solid #4b6486;background:#14233b;color:#eaf1ff}
+.lf-life-primary{background:#1769bd;border-color:#368de4;color:white}
+.lf-life-screen .lf-life-logout{align-self:center;background:transparent}
+.lf-life-staff{width:min(100%,600px);gap:10px}.lf-life-staff h1{font-size:clamp(21px,4vw,27px)}
+.lf-life-services{list-style:disc;padding-inline-start:20px;margin:0;color:#d5e0ef;font:13px/1.5 ui-monospace,monospace}
+@media(max-height:700px){.lf-life-screen,.lf-life-staff-overlay{place-items:start center}.lf-life-card{margin:auto 0;gap:10px;padding:18px}}
+</style>
 </head>
 <body class="app-bg">
 
@@ -1060,6 +1081,148 @@ const HorizonLogoCorporate = () => html`
 
 const AppState = createContext();
 const useApp = () => useContext(AppState);
+/* HORIZON | ciclo di dismissione LandraFashion, condiviso tramite Firebase RTDB */
+const LF_LIFECYCLE_PATH = "landraLifecycle";
+const LF_FIRST_DEADLINE = Date.parse("2026-12-26T12:00:00+01:00");
+const LF_DAY = 86400000;
+let lfServerOffset = 0;
+const lfNow = () => Date.now() + lfServerOffset;
+function lfLifecyclePhase(record, now) {
+  const last = Number(record?.lastManualPublicationAt || 0);
+  const valid = Number.isFinite(last) && last >= Date.parse("2026-12-17T00:00:00+01:00") && last <= now + 60000;
+  const start = valid ? last + 30 * LF_DAY : -Infinity;
+  const deadline = valid ? start + 10 * LF_DAY : LF_FIRST_DEADLINE;
+  return { deadline, archiveUntil: deadline + 30 * LF_DAY,
+    status: now >= deadline ? "expired" : now >= start ? "warning" : "active" };
+}
+const LF_NOTICE_LANG = {
+ it:["Avviso di dismissione","L’app è in fase di dismissione per inattività del gestore e sarà spenta definitivamente tra:","La procedura sarà interrotta se l’amministratore pubblicherà il primo post entro la scadenza. In caso contrario, lo spazio server sarà chiuso e il dominio sarà sospeso e messo in vendita.","Termine di sospensione raggiunto","L’app è sospesa. Il termine per la riattivazione automatica è scaduto.","giorni","ore","minuti","secondi","Disconnetti","Verifica dello stato del servizio…","Impossibile verificare lo stato del servizio. Riprova.","Riprova"],
+ en:["Discontinuation notice","The app is being discontinued due to operator inactivity and will be permanently shut down in:","The procedure will stop if the administrator publishes the first post before the deadline. Otherwise, server space will be closed and the domain suspended and put up for sale.","Suspension deadline reached","The app is suspended. The automatic reactivation deadline has expired.","days","hours","minutes","seconds","Sign out","Checking service status…","Unable to check service status. Please retry.","Retry"],
+ fr:["Avis de fermeture","L’application est en cours de fermeture en raison de l’inactivité de son gestionnaire et sera définitivement arrêtée dans :","La procédure sera interrompue si l’administrateur publie un premier article avant l’échéance. Sinon, l’espace serveur sera fermé, le domaine suspendu et mis en vente.","Échéance de suspension atteinte","L’application est suspendue. Le délai de réactivation automatique est expiré.","jours","heures","minutes","secondes","Déconnexion","Vérification du service…","Impossible de vérifier le service. Réessayez.","Réessayer"],
+ de:["Hinweis zur Einstellung","Die App wird aufgrund der Inaktivität des Betreibers eingestellt und endgültig abgeschaltet in:","Das Verfahren wird beendet, wenn der Administrator vor Ablauf der Frist einen ersten Beitrag veröffentlicht. Andernfalls wird der Serverplatz geschlossen und die Domain gesperrt und zum Verkauf angeboten.","Sperrfrist erreicht","Die App ist gesperrt. Die Frist zur automatischen Reaktivierung ist abgelaufen.","Tage","Stunden","Minuten","Sekunden","Abmelden","Dienststatus wird geprüft…","Dienststatus konnte nicht geprüft werden.","Erneut versuchen"],
+ es:["Aviso de cierre","La aplicación está en proceso de cierre por inactividad del gestor y se apagará definitivamente en:","El proceso se cancelará si el administrador publica su primera entrada antes del plazo. De lo contrario, se cerrará el espacio del servidor y el dominio será suspendido y puesto a la venta.","Plazo de suspensión alcanzado","La aplicación está suspendida. El plazo de reactivación automática ha vencido.","días","horas","minutos","segundos","Cerrar sesión","Comprobando el servicio…","No se pudo comprobar el servicio. Inténtalo de nuevo.","Reintentar"],
+ pt:["Aviso de descontinuação","A aplicação está a ser descontinuada por inatividade do gestor e será encerrada definitivamente em:","O procedimento será interrompido se o administrador publicar a primeira publicação antes do prazo. Caso contrário, o espaço do servidor será encerrado e o domínio suspenso e colocado à venda.","Prazo de suspensão atingido","A aplicação está suspensa. O prazo de reativação automática terminou.","dias","horas","minutos","segundos","Terminar sessão","A verificar o serviço…","Não foi possível verificar o serviço.","Tentar novamente"],
+ nl:["Bericht over beëindiging","De app wordt wegens inactiviteit van de beheerder beëindigd en definitief uitgeschakeld over:","De procedure stopt als de beheerder vóór de deadline een eerste bericht publiceert. Anders wordt de serverruimte gesloten en het domein geschorst en te koop aangeboden.","Opschortingstermijn verstreken","De app is opgeschort. De termijn voor automatisch herstel is verstreken.","dagen","uren","minuten","seconden","Afmelden","Servicestatus controleren…","Servicestatus kon niet worden gecontroleerd.","Opnieuw proberen"],
+ pl:["Powiadomienie o zamknięciu","Aplikacja jest wycofywana z powodu braku aktywności administratora i zostanie trwale wyłączona za:","Procedura zostanie przerwana, jeśli administrator opublikuje pierwszy wpis przed terminem. W przeciwnym razie przestrzeń serwerowa zostanie zamknięta, a domena zawieszona i wystawiona na sprzedaż.","Termin zawieszenia upłynął","Aplikacja została zawieszona. Termin automatycznej reaktywacji upłynął.","dni","godziny","minuty","sekundy","Wyloguj","Sprawdzanie stanu usługi…","Nie można sprawdzić stanu usługi.","Spróbuj ponownie"],
+ ro:["Notificare de închidere","Aplicația este în curs de dezafectare din cauza inactivității administratorului și va fi oprită definitiv în:","Procedura va fi întreruptă dacă administratorul publică prima postare înainte de termen. Altfel, spațiul serverului va fi închis, iar domeniul suspendat și scos la vânzare.","Termenul de suspendare a fost atins","Aplicația este suspendată. Termenul de reactivare automată a expirat.","zile","ore","minute","secunde","Deconectare","Se verifică starea serviciului…","Starea serviciului nu a putut fi verificată.","Reîncearcă"],
+ hu:["Megszüntetési értesítés","Az alkalmazás az üzemeltető inaktivitása miatt megszűnik, és véglegesen leáll ennyi idő múlva:","Az eljárás leáll, ha az adminisztrátor a határidő előtt közzéteszi első bejegyzését. Ellenkező esetben a szerverhely bezár, a domaint felfüggesztik és eladásra kínálják.","A felfüggesztési határidő lejárt","Az alkalmazás fel van függesztve. Az automatikus újraaktiválás határideje lejárt.","nap","óra","perc","másodperc","Kijelentkezés","Szolgáltatás ellenőrzése…","A szolgáltatás állapota nem ellenőrizhető.","Újra"],
+ cs:["Oznámení o ukončení","Aplikace je ukončována z důvodu nečinnosti provozovatele a bude trvale vypnuta za:","Proces bude zastaven, pokud správce zveřejní první příspěvek před termínem. Jinak bude serverový prostor uzavřen a doména pozastavena a nabídnuta k prodeji.","Termín pozastavení vypršel","Aplikace je pozastavena. Lhůta pro automatickou reaktivaci vypršela.","dny","hodiny","minuty","sekundy","Odhlásit se","Kontrola stavu služby…","Stav služby nelze ověřit.","Zkusit znovu"],
+ sk:["Oznámenie o ukončení","Aplikácia sa ukončuje z dôvodu nečinnosti prevádzkovateľa a bude natrvalo vypnutá o:","Proces sa zastaví, ak správca zverejní prvý príspevok pred termínom. Inak bude serverový priestor uzavretý a doména pozastavená a ponúknutá na predaj.","Termín pozastavenia uplynul","Aplikácia je pozastavená. Lehota automatickej reaktivácie uplynula.","dni","hodiny","minúty","sekundy","Odhlásiť sa","Kontrola služby…","Stav služby nemožno overiť.","Skúsiť znova"],
+ el:["Ειδοποίηση διακοπής","Η εφαρμογή καταργείται λόγω αδράνειας του διαχειριστή και θα τερματιστεί οριστικά σε:","Η διαδικασία θα διακοπεί εάν ο διαχειριστής δημοσιεύσει την πρώτη ανάρτηση πριν από την προθεσμία. Διαφορετικά, ο χώρος διακομιστή θα κλείσει και το όνομα τομέα θα ανασταλεί και θα διατεθεί προς πώληση.","Η προθεσμία αναστολής έληξε","Η εφαρμογή έχει ανασταλεί. Η προθεσμία αυτόματης επανενεργοποίησης έληξε.","ημέρες","ώρες","λεπτά","δευτερόλεπτα","Αποσύνδεση","Έλεγχος υπηρεσίας…","Αδυναμία ελέγχου υπηρεσίας.","Επανάληψη"],
+ ru:["Уведомление о закрытии","Приложение выводится из эксплуатации из-за неактивности управляющего и будет окончательно отключено через:","Процедура будет остановлена, если администратор опубликует первую запись до истечения срока. Иначе серверное пространство будет закрыто, а домен приостановлен и выставлен на продажу.","Срок приостановки наступил","Приложение приостановлено. Срок автоматической реактивации истёк.","дни","часы","минуты","секунды","Выйти","Проверка состояния сервиса…","Не удалось проверить состояние сервиса.","Повторить"],
+ uk:["Повідомлення про закриття","Застосунок припиняє роботу через бездіяльність керівника й буде остаточно вимкнений через:","Процедуру буде зупинено, якщо адміністратор опублікує перший допис до завершення терміну. Інакше серверний простір буде закрито, а домен призупинено та виставлено на продаж.","Термін призупинення настав","Застосунок призупинено. Термін автоматичної реактивації сплив.","дні","години","хвилини","секунди","Вийти","Перевірка стану сервісу…","Не вдалося перевірити стан сервісу.","Повторити"],
+ ar:["إشعار إيقاف الخدمة","يجري إيقاف التطبيق بسبب عدم نشاط المسؤول، وسيتم إغلاقه نهائيًا خلال:","ستتوقف الإجراءات إذا نشر المسؤول أول منشور قبل الموعد النهائي. وإلا فسيُغلق حيز الخادم ويُعلّق النطاق ويُعرض للبيع.","انتهت مهلة التعليق","تم تعليق التطبيق وانتهت مهلة إعادة التفعيل التلقائية.","أيام","ساعات","دقائق","ثوانٍ","تسجيل الخروج","جارٍ التحقق من حالة الخدمة…","تعذر التحقق من الخدمة.","إعادة المحاولة"],
+ tr:["Hizmet sonlandırma bildirimi","Uygulama, yöneticinin etkinlik göstermemesi nedeniyle kapatılmaktadır ve kalıcı olarak kapanmasına kalan süre:","Yönetici son tarihten önce ilk gönderiyi yayımlarsa işlem durdurulur. Aksi halde sunucu alanı kapatılacak, alan adı askıya alınarak satışa çıkarılacaktır.","Askıya alma süresi doldu","Uygulama askıya alındı. Otomatik yeniden etkinleştirme süresi doldu.","gün","saat","dakika","saniye","Çıkış yap","Hizmet durumu denetleniyor…","Hizmet durumu denetlenemedi.","Tekrar dene"],
+ zh:["服务终止通知","由于运营方长期未活动，本应用正在停止运营，并将在以下时间后永久关闭：","如果管理员在截止时间前发布首篇帖子，终止流程将取消。否则，服务器空间将关闭，域名将暂停并出售。","已到暂停期限","应用已暂停，自动恢复期限已过。","天","小时","分钟","秒","退出登录","正在检查服务状态…","无法检查服务状态。","重试"],
+ ja:["サービス終了のお知らせ","運営者の活動がないため、本アプリは終了手続き中です。完全停止までの時間：","管理者が期限までに最初の投稿を公開すれば、終了手続きは中止されます。それ以外の場合、サーバー領域は閉鎖され、ドメインは停止され売却に出されます。","停止期限に達しました","アプリは停止されました。自動再開の期限は終了しました。","日","時間","分","秒","ログアウト","サービス状態を確認中…","サービス状態を確認できません。","再試行"],
+ ko:["서비스 종료 안내","운영자의 활동 부족으로 앱이 종료 절차에 있으며 영구 종료까지 남은 시간:","관리자가 기한 전에 첫 게시물을 게시하면 종료 절차가 중단됩니다. 그렇지 않으면 서버 공간이 폐쇄되고 도메인이 정지되어 매각됩니다.","서비스 정지 기한 도달","앱이 정지되었습니다. 자동 재활성화 기한이 만료되었습니다.","일","시간","분","초","로그아웃","서비스 상태 확인 중…","서비스 상태를 확인할 수 없습니다.","다시 시도"]
+};
+const LF_COUNTRY_LANG = {};
+Object.entries({it:"IT SM VA",en:"GB US IE AU NZ ZA",fr:"FR MC SN CI",de:"DE AT LI",es:"ES MX AR CL CO PE UY PY BO EC VE CR PA DO GT HN SV NI",pt:"PT BR AO MZ",nl:"NL",pl:"PL",ro:"RO MD",hu:"HU",cs:"CZ",sk:"SK",el:"GR CY",ru:"RU BY",uk:"UA",ar:"SA AE EG MA DZ TN JO QA KW OM BH IQ LY",tr:"TR",zh:"CN TW HK MO",ja:"JP",ko:"KR"}).forEach(([lang,codes])=>codes.split(" ").forEach(c=>LF_COUNTRY_LANG[c]=lang));
+function lfBrowserLanguage() {
+  for(const locale of (navigator.languages || [navigator.language || "it"])) {
+    const lang=locale.split("-")[0].toLowerCase();
+    if(LF_NOTICE_LANG[lang]) return lang;
+  }
+  return "en";
+}
+function useLfNoticeLanguage(enabled) {
+  const [language,setLanguage]=useState(lfBrowserLanguage);
+  useEffect(()=>{
+    if(!enabled) return;
+    let active=true;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),3000);
+    // Solo codice Paese; nessuna posizione precisa e nessun dato dell'account inviato.
+    fetch("https://ipapi.co/country/",{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer",cache:"no-store"})
+      .then(r=>{if(!r.ok) throw Error("GeoIP"); return r.text();})
+      .then(code=>{const lang=LF_COUNTRY_LANG[code.trim().toUpperCase()];if(active&&lang)setLanguage(lang);})
+      .catch(()=>{}).finally(()=>clearTimeout(timeout));
+    return ()=>{active=false;clearTimeout(timeout);controller.abort();};
+  },[enabled]);
+  return language;
+}
+function lfRemaining(deadline,now){
+  const secs=Math.max(0,Math.ceil((deadline-now)/1000));
+  return [Math.floor(secs/86400),Math.floor(secs/3600)%24,Math.floor(secs/60)%60,secs%60];
+}
+function lfFormatDate(t,locale="it"){
+  return new Intl.DateTimeFormat(locale,{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Rome"}).format(t)+" (Europe/Rome)";
+}
+function LifecycleGate({children}){
+  const {user,isStaff}=useApp();
+  const [record,setRecord]=useState(null);
+  const [status,setStatus]=useState("loading");
+  const [now,setNow]=useState(lfNow);
+  const [dismissed,setDismissed]=useState(null);
+  const [attempt,setAttempt]=useState(0);
+  const lang=useLfNoticeLanguage(!!user&&!isStaff&&status==="ready"&&lfLifecyclePhase(record,now).status!=="active");
+  useEffect(()=>{
+    if(!user||!rtdb){setStatus("error");return;}
+    setStatus("loading");setDismissed(null);
+    const timer=setTimeout(()=>setStatus(s=>s==="loading"?"error":s),10000);
+    const unsub=onValue(ref(rtdb,LF_LIFECYCLE_PATH),snap=>{clearTimeout(timer);setRecord(snap.val());setStatus("ready");},()=>{clearTimeout(timer);setStatus("error");});
+    const clock=onValue(ref(rtdb,".info/serverTimeOffset"),snap=>{
+      if(typeof snap.val()==="number")lfServerOffset=snap.val();
+      setNow(lfNow());
+    });
+    const tick=()=>setNow(lfNow());
+    const interval=setInterval(tick,1000);
+    window.addEventListener("focus",tick);
+    document.addEventListener("visibilitychange",tick);
+    return ()=>{clearTimeout(timer);clearInterval(interval);unsub();clock();window.removeEventListener("focus",tick);document.removeEventListener("visibilitychange",tick);};
+  },[user?.uid,attempt]);
+  const phase=lfLifecyclePhase(record,now);
+  const t=LF_NOTICE_LANG[lang]||LF_NOTICE_LANG.en;
+  const pending=status!=="ready";
+  const expired=phase.status==="expired";
+  const logout=()=>signOut(auth);
+  const countdown=(labels)=>html`<div class="lf-life-clock" role="timer" aria-live="off">${lfRemaining(phase.deadline,now).map((value,i)=>html`<div key=${i}><strong>${String(value).padStart(2,"0")}</strong><small>${labels[5+i]}</small></div>`)}</div>`;
+  if(!isStaff && (pending||phase.status!=="active")){
+    return html`<section class="lf-life-screen" lang=${lang} dir=${lang==="ar"?"rtl":"ltr"}><article class="lf-life-card" aria-labelledby="lf-life-title">
+      <${HorizonLogoCorporate}/>
+      <div class="lf-life-divider"></div>
+      <h1 id="lf-life-title">${pending?(status==="loading"?t[10]:t[11]):expired?t[3]:t[0]}</h1>
+      ${pending?html`${status==="error"&&html`<button class="lf-life-primary" onClick=${()=>setAttempt(x=>x+1)}>${t[12]}</button>`}`:html`
+        <p>${expired?t[4]:t[1]}</p>
+        ${countdown(t)}
+        <div class="lf-life-date">${lfFormatDate(phase.deadline,lang)}</div>
+        ${!expired&&html`<p class="lf-life-info">${t[2]}</p>`}
+      `}
+      <button type="button" class="lf-life-logout" onClick=${logout}>${t[9]}</button>
+    </article></section>`;
+  }
+  const noticeKey=pending?"pending":phase.deadline;
+  const alertStaff=isStaff&&(pending||phase.status!=="active")&&dismissed!==noticeKey;
+  return html`<div>${children}
+    ${alertStaff&&html`<section class="lf-life-staff-overlay"><article class="lf-life-card lf-life-staff" role="dialog" aria-modal="true" aria-labelledby="lf-life-staff-title">
+      <${HorizonLogoCorporate}/>
+      <div class="lf-life-divider"></div>
+      <h1 id="lf-life-staff-title">Notifica tecnica — Piano di dismissione</h1>
+      ${pending?html`<p>Verifica stato infrastruttura ${status==="error"?"non disponibile. Il CMS rimane accessibile.":"in corso…"}</p>`:html`
+        <p>${expired?"Il termine programmato è scaduto. Il blocco applicativo resta attivo; la riattivazione automatica non è più disponibile.":"I seguenti servizi saranno dismessi il"} ${lfFormatDate(phase.deadline)}:</p>
+        <ul class="lf-life-services"><li>Node Horizon</li><li>SQL Horizon</li><li>OrionAI Data</li><li>Automazione HorizonCTC</li><li>Hosting Horizon HTTPS</li><li>Connessioni a tutti i database</li></ul>
+        ${!expired&&countdown(LF_NOTICE_LANG.it)}
+        <p>Il sito e la configurazione del dominio resteranno archiviati in localhost Orion per 30 giorni dopo la sospensione, fino al ${lfFormatDate(phase.archiveUntil)}.</p>
+        ${!expired&&html`<p class="lf-life-info">Per interrompere la procedura, pubblica manualmente un post nella Social Page o un articolo nel CMS entro la scadenza. Il CMS rimane operativo.</p>`}
+      `}
+      <div class="lf-life-actions"><button type="button" class="lf-life-primary" onClick=${()=>{setDismissed(noticeKey);location.hash="#staff";}}>Apri CMS</button><button type="button" class="lf-life-logout" onClick=${()=>setDismissed(noticeKey)}>Chiudi notifica</button></div>
+    </article></section>`}
+  </div>`;
+}
+async function lfPublishManual(collection,content) {
+  if(!rtdb || auth?.currentUser?.email?.toLowerCase()!==CFG.STAFF_EMAIL.toLowerCase()) throw Error("Accesso staff richiesto.");
+  const lifecycle=await get(ref(rtdb,LF_LIFECYCLE_PATH));
+  if(lfLifecyclePhase(lifecycle.val(),lfNow()).status==="expired") throw Error("Termine di sospensione scaduto: riattivazione automatica non disponibile.");
+  const key=push(ref(rtdb,collection)).key;
+  if(!key)throw Error("Impossibile creare il post.");
+  // Aggiornamento atomico: post e riattivazione si confermano o falliscono insieme.
+  await update(ref(rtdb),{
+    [collection+"/"+key]:{...content,createdAt:serverTimestamp(),manualPublication:true,authorUid:auth.currentUser.uid},
+    [LF_LIFECYCLE_PATH]:{lastManualPublicationAt:serverTimestamp(),publicationId:key,collection:collection}
+  });
+}
+
 
 function LockedFeatureCard({ title, module }){
   const { userTier, setCheckoutTier, permissions } = useApp();
@@ -2871,12 +3034,12 @@ function CmsDashboard(){
   const saveArticle = async () => {
     if(!artTitle.trim() || !rtdb) return;
     let imageUrl = artFile ? await uploadToCloudinary(artFile) : "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800";
-    await push(ref(rtdb, "articles"), {
-      title: {it: artTitle}, excerpt: {it: artExcerpt}, body: {it: artBody},
-      season: artSeason, targetGender: artGender, imageUrl,
-      isPinned: true,
-      createdAt: Date.now()
-    });
+    try {
+      await lfPublishManual("articles", {
+        title: {it: artTitle}, excerpt: {it: artExcerpt}, body: {it: artBody},
+        season: artSeason, targetGender: artGender, imageUrl, isPinned: true
+      });
+    } catch(e) { alert("Pubblicazione non riuscita: "+e.message); return; }
     setArtTitle(""); setArtExcerpt(""); setArtBody(""); setArtFile(null);
     alert("Articolo pubblicato e fissato in primo piano nel feed per 12 ore.");
   };
@@ -2957,9 +3120,11 @@ function CmsDashboard(){
   const saveSocialPost = async () => {
     if(!socialCaption.trim() || !rtdb) return;
     let mediaUrl = socialFile ? await uploadToCloudinary(socialFile) : "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800";
-    await push(ref(rtdb, "socialPosts"), {
-      author: "LandraFashion Studio", caption: socialCaption, mediaUrl, likes: {}, createdAt: Date.now()
-    });
+    try {
+      await lfPublishManual("socialPosts", {
+        author: "LandraFashion Studio", caption: socialCaption, mediaUrl, likes: {}
+      });
+    } catch(e) { alert("Pubblicazione non riuscita: "+e.message); return; }
     setSocialCaption(""); setSocialFile(null);
     alert("Post pubblicato sulla Social Page");
   };
@@ -3639,7 +3804,8 @@ function Shell(){
 }
 
 function Main(){
-  const {profileData, profileLoaded, loadFailed} = useApp();
+  const {profileData, profileLoaded, loadFailed, isStaff} = useApp();
+  if(isStaff && (!profileData?.onboarded || loadFailed)) return html`<${CmsGate}/>`;
   if(!profileLoaded) return html`<${LoadingScreen}/>`;
   if(loadFailed && !profileData) return html`<${LoadingScreen} failed=${true}/>`;
   if(!profileData?.onboarded) return html`<${Skin}><${IntakeSurvey} onDone=${()=>window.location.reload()}/><//>`;
@@ -3651,7 +3817,7 @@ function App(){
     <${Providers}>
       <${Skin} top=${true}>
         <${AuthGate}>
-          <${Main}/>
+          <${LifecycleGate}><${Main}/><//>
         <//>
       <//>
     <//>
