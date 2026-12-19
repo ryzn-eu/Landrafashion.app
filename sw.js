@@ -1,4 +1,4 @@
-const CACHE_NAME = "landrafashion-pwa-v3";
+const CACHE_NAME = "landrafashion-pwa-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +18,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys().then(keys => Promise.all(
-      keys.map(k => { if (k !== CACHE_NAME) return caches.delete(k); })
+      keys.map(k => { if (k.startsWith("landrafashion-pwa-") && k !== CACHE_NAME) return caches.delete(k); })
     ))
   );
   self.clients.claim();

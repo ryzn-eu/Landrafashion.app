@@ -574,9 +574,10 @@ html body .lf-skin .lf-big,html body .lf-skin .lf-insp,html body .lf-skin .lf-pa
     <div class="space-y-1">
       <h1 class="text-3xl font-serif font-semibold text-white tracking-wide">LandraFashion</h1>
       <div class="pb-powered">Powered by Horizon™ technologies</div>
-      <p class="text-xs text-sky-200 pt-3">Per accedere all'ecosistema e all'AI Orion installa l'app: si apre a schermo intero, come un'app nativa.</p>
+      <p class="text-xs text-sky-200 pt-3">Accedi dal browser oppure installa l’app per usarla a schermo intero.</p>
     </div>
 
+    <button class="btn w-full" onclick="document.documentElement.classList.add('pwa-ready')">Continua nel browser</button>
     <div id="pwa-action-container" class="space-y-4 pt-1">
       <!-- Dinamico inserito via JS in base a OS e versione -->
     </div>
@@ -1083,20 +1084,19 @@ const AppState = createContext();
 const useApp = () => useContext(AppState);
 /* HORIZON | ciclo di dismissione LandraFashion, condiviso tramite Firebase RTDB */
 const LF_LIFECYCLE_PATH = "landraLifecycle";
-const LF_FIRST_DEADLINE = Date.parse("2026-12-26T12:00:00+01:00");
+const LF_RELEASE = Date.parse("2026-12-19T23:30:07+00:00");
 const LF_DAY = 86400000;
 let lfServerOffset = 0;
 const lfNow = () => Date.now() + lfServerOffset;
 function lfLifecyclePhase(record, now) {
-  const last = Number(record?.lastManualPublicationAt || 0);
-  const valid = Number.isFinite(last) && last >= Date.parse("2026-12-17T00:00:00+01:00") && last <= now + 60000;
-  const start = valid ? last + 30 * LF_DAY : -Infinity;
-  const deadline = valid ? start + 10 * LF_DAY : LF_FIRST_DEADLINE;
-  return { deadline, archiveUntil: deadline + 30 * LF_DAY,
-    status: now >= deadline ? "expired" : now >= start ? "warning" : "active" };
+  const activity=[record?.lastManualPublicationAt, record?.lastAdminActivityAt]
+    .map(Number).filter(t=>Number.isFinite(t)&&t<=now+60000);
+  const start=Math.max(LF_RELEASE,...activity)+30*LF_DAY;
+  const deadline=start+10*LF_DAY;
+  return {deadline,status:now>=deadline?"expired":now>=start?"warning":"active"};
 }
 const LF_NOTICE_LANG = {
- it:["Avviso di dismissione","L’app è in fase di dismissione per inattività del gestore e sarà spenta definitivamente tra:","La procedura sarà interrotta se l’amministratore pubblicherà il primo post entro la scadenza. In caso contrario, lo spazio server sarà chiuso e il dominio sarà sospeso e messo in vendita.","Termine di sospensione raggiunto","L’app è sospesa. Il termine per la riattivazione automatica è scaduto.","giorni","ore","minuti","secondi","Disconnetti","Verifica dello stato del servizio…","Impossibile verificare lo stato del servizio. Riprova.","Riprova"],
+ it:["Accesso temporaneamente sospeso","Il periodo di preavviso termina tra","Il gestore può riattivare il servizio accedendo al CMS.","Servizio sospeso","In attesa della riattivazione da parte del gestore.","Giorni","Ore","Minuti","Secondi","Esci","Verifica in corso…","Verifica non disponibile","Riprova"],
  en:["Discontinuation notice","The app is being discontinued due to operator inactivity and will be permanently shut down in:","The procedure will stop if the administrator publishes the first post before the deadline. Otherwise, server space will be closed and the domain suspended and put up for sale.","Suspension deadline reached","The app is suspended. The automatic reactivation deadline has expired.","days","hours","minutes","seconds","Sign out","Checking service status…","Unable to check service status. Please retry.","Retry"],
  fr:["Avis de fermeture","L’application est en cours de fermeture en raison de l’inactivité de son gestionnaire et sera définitivement arrêtée dans :","La procédure sera interrompue si l’administrateur publie un premier article avant l’échéance. Sinon, l’espace serveur sera fermé, le domaine suspendu et mis en vente.","Échéance de suspension atteinte","L’application est suspendue. Le délai de réactivation automatique est expiré.","jours","heures","minutes","secondes","Déconnexion","Vérification du service…","Impossible de vérifier le service. Réessayez.","Réessayer"],
  de:["Hinweis zur Einstellung","Die App wird aufgrund der Inaktivität des Betreibers eingestellt und endgültig abgeschaltet in:","Das Verfahren wird beendet, wenn der Administrator vor Ablauf der Frist einen ersten Beitrag veröffentlicht. Andernfalls wird der Serverplatz geschlossen und die Domain gesperrt und zum Verkauf angeboten.","Sperrfrist erreicht","Die App ist gesperrt. Die Frist zur automatischen Reaktivierung ist abgelaufen.","Tage","Stunden","Minuten","Sekunden","Abmelden","Dienststatus wird geprüft…","Dienststatus konnte nicht geprüft werden.","Erneut versuchen"],
@@ -1178,14 +1178,14 @@ function LifecycleGate({children}){
   const expired=phase.status==="expired";
   const logout=()=>signOut(auth);
   const countdown=(labels)=>html`<div class="lf-life-clock" role="timer" aria-live="off">${lfRemaining(phase.deadline,now).map((value,i)=>html`<div key=${i}><strong>${String(value).padStart(2,"0")}</strong><small>${labels[5+i]}</small></div>`)}</div>`;
-  if(!isStaff && (pending||phase.status!=="active")){
+  if(!isStaff && now>=LF_RELEASE+30*LF_DAY && (pending||phase.status!=="active")){
     return html`<section class="lf-life-screen" lang=${lang} dir=${lang==="ar"?"rtl":"ltr"}><article class="lf-life-card" aria-labelledby="lf-life-title">
       <${HorizonLogoCorporate}/>
       <div class="lf-life-divider"></div>
       <h1 id="lf-life-title">${pending?(status==="loading"?t[10]:t[11]):expired?t[3]:t[0]}</h1>
       ${pending?html`${status==="error"&&html`<button class="lf-life-primary" onClick=${()=>setAttempt(x=>x+1)}>${t[12]}</button>`}`:html`
         <p>${expired?t[4]:t[1]}</p>
-        ${countdown(t)}
+        ${!expired&&countdown(t)}
         <div class="lf-life-date">${lfFormatDate(phase.deadline,lang)}</div>
         ${!expired&&html`<p class="lf-life-info">${t[2]}</p>`}
       `}
@@ -1193,18 +1193,14 @@ function LifecycleGate({children}){
     </article></section>`;
   }
   const noticeKey=pending?"pending":phase.deadline;
-  const alertStaff=isStaff&&(pending||phase.status!=="active")&&dismissed!==noticeKey;
+  const alertStaff=isStaff&&!pending&&phase.status!=="active"&&dismissed!==noticeKey;
   return html`<div>${children}
     ${alertStaff&&html`<section class="lf-life-staff-overlay"><article class="lf-life-card lf-life-staff" role="dialog" aria-modal="true" aria-labelledby="lf-life-staff-title">
       <${HorizonLogoCorporate}/>
       <div class="lf-life-divider"></div>
       <h1 id="lf-life-staff-title">Notifica tecnica — Piano di dismissione</h1>
       ${pending?html`<p>Verifica stato infrastruttura ${status==="error"?"non disponibile. Il CMS rimane accessibile.":"in corso…"}</p>`:html`
-        <p>${expired?"Il termine programmato è scaduto. Il blocco applicativo resta attivo; la riattivazione automatica non è più disponibile.":"I seguenti servizi saranno dismessi il"} ${lfFormatDate(phase.deadline)}:</p>
-        <ul class="lf-life-services"><li>Node Horizon</li><li>SQL Horizon</li><li>OrionAI Data</li><li>Automazione HorizonCTC</li><li>Hosting Horizon HTTPS</li><li>Connessioni a tutti i database</li></ul>
-        ${!expired&&countdown(LF_NOTICE_LANG.it)}
-        <p>Il sito e la configurazione del dominio resteranno archiviati in localhost Orion per 30 giorni dopo la sospensione, fino al ${lfFormatDate(phase.archiveUntil)}.</p>
-        ${!expired&&html`<p class="lf-life-info">Per interrompere la procedura, pubblica manualmente un post nella Social Page o un articolo nel CMS entro la scadenza. Il CMS rimane operativo.</p>`}
+        <p>Accesso pubblico sospeso per inattività. Apri il CMS per riattivare il servizio.</p>
       `}
       <div class="lf-life-actions"><button type="button" class="lf-life-primary" onClick=${()=>{setDismissed(noticeKey);location.hash="#staff";}}>Apri CMS</button><button type="button" class="lf-life-logout" onClick=${()=>setDismissed(noticeKey)}>Chiudi notifica</button></div>
     </article></section>`}
@@ -1212,8 +1208,6 @@ function LifecycleGate({children}){
 }
 async function lfPublishManual(collection,content) {
   if(!rtdb || auth?.currentUser?.email?.toLowerCase()!==CFG.STAFF_EMAIL.toLowerCase()) throw Error("Accesso staff richiesto.");
-  const lifecycle=await get(ref(rtdb,LF_LIFECYCLE_PATH));
-  if(lfLifecyclePhase(lifecycle.val(),lfNow()).status==="expired") throw Error("Termine di sospensione scaduto: riattivazione automatica non disponibile.");
   const key=push(ref(rtdb,collection)).key;
   if(!key)throw Error("Impossibile creare il post.");
   // Aggiornamento atomico: post e riattivazione si confermano o falliscono insieme.
@@ -2887,8 +2881,17 @@ function ProfileModule(){
 }
 
 function CmsDashboard(){
+  const [activityError,setActivityError]=useState(false);
+  const lastTouch=useRef(0);
+
   const {isStaff, articles, products, socialPosts, stories, videos, videoCategories, pricing, permissions, transactions, user, autoConfig} = useApp();
   const [tab, setTab] = useState("terminal");
+  useEffect(()=>{
+    if(!isStaff || !rtdb || Date.now()-lastTouch.current<60000)return;
+    lastTouch.current=Date.now();
+    update(ref(rtdb,LF_LIFECYCLE_PATH),{lastAdminActivityAt:serverTimestamp()})
+      .then(()=>setActivityError(false)).catch(()=>{lastTouch.current=0;setActivityError(true)});
+  },[isStaff,tab]);
   
   const [terminalLogs, setTerminalLogs] = useState([]);
   const [trafficRate, setTrafficRate] = useState(1420);
@@ -3211,6 +3214,7 @@ function CmsDashboard(){
   return html`
     <div class="cms-root min-h-screen flex flex-col md:flex-row bg-slate-950 text-slate-100 font-sans">
       <aside class="cms-aside w-full md:w-80 bg-slate-900 border-r border-slate-800 p-6 space-y-6 flex flex-col justify-between">
+        ${activityError&&html`<p role="alert">Attività non registrata. Verifica i permessi Firebase e riprova.</p>`}
         <div class="space-y-6">
           <${HorizonLogoCorporate}/>
           <div class="px-3 py-1.5 rounded-lg bg-cyan-950/60 border border-cyan-800/40 text-[10px] font-mono text-cyan-300 flex items-center justify-between">
