@@ -553,6 +553,40 @@ html body .lf-skin .lf-big,html body .lf-skin .lf-insp,html body .lf-skin .lf-pa
 .lf-life-services{list-style:disc;padding-inline-start:20px;margin:0;color:#d5e0ef;font:13px/1.5 ui-monospace,monospace}
 @media(max-height:700px){.lf-life-screen,.lf-life-staff-overlay{place-items:start center}.lf-life-card{margin:auto 0;gap:10px;padding:18px}}
 </style>
+<style>
+.lf-scan,.lf-composer,.lf-stage,.lf-flat{display:grid;gap:14px;min-width:0;margin:0}
+.lf-scan{padding:clamp(16px,4vw,32px);font-size:14px;color:#d4e1f6}
+.lf-scan small{letter-spacing:.2em;color:#a6cafe;font-weight:600}
+.lf-scan h2{color:white;font-size:clamp(28px,6vw,42px)}
+.lf-composer input[type=range],.lf-composer select{width:100%;margin-top:8px;accent-color:#91baff}
+.lf-composer:disabled{opacity:.65;pointer-events:none}
+.lf-pick,.lf-cut,.lf-stage{border-radius:20px;text-align:center;border:1px solid #abcaff42;position:relative}
+.lf-pick{background:#a4caff12;color:#e3efff;font-weight:600;cursor:pointer;padding:15px;border-style:dashed;overflow:hidden}
+.lf-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.lf-pick:focus-within,button:focus-visible{outline:2px solid #a6ceff;outline-offset:3px}
+.lf-actions{display:flex;flex-wrap:wrap;gap:10px}
+.lf-actions>*{flex:1 1 124px}
+.lf-cut,.lf-stage{padding:14px;background:radial-gradient(ellipse at 50% 40%,#515a73,#11192b 76%)}
+.lf-stage{justify-items:center;overflow:hidden}
+.lf-stage>div{width:100%;min-width:0}
+.lf-flat img,.lf-cut img{max-height:28vh;max-width:90%;margin:auto;object-fit:contain}
+.lf-cut b{position:absolute;bottom:10px;right:10px;background:#11192b;border-left:14px solid;padding:5px 10px;font:12px monospace}
+.lf-gallery{margin:0;border-radius:20px;overflow:hidden;background:#080f20;touch-action:pan-y pinch-zoom}
+.lf-gallery img{width:100%;max-height:68vh;object-fit:contain;display:block}
+.lf-gallery figcaption{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums;color:#e3efff}
+.lf-gallery button{width:54px;height:46px;font-size:28px}
+.lf-gallery button:disabled{opacity:.3}
+.lf-draft{display:grid;grid-template-columns:58px minmax(0,1fr) 40px;align-items:center;gap:7px}
+.lf-draft img{width:58px;height:76px;border-radius:12px;object-fit:cover}
+.lf-draft button{font-size:24px;min-height:44px}
+.lf-composer textarea{width:100%;min-width:0;resize:vertical}
+html body .lf-skin .lf-row{scroll-snap-type:x proximity}
+.lf-insp{scroll-snap-align:center}
+html body .lf-skin .lf-top-inner{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
+html.has-island body .lf-skin .lf-top-inner{padding-top:calc(env(safe-area-inset-top,0px) + 8px)}
+@media(max-width:700px){.lf-composer textarea,.lf-composer select{font-size:16px!important}.cms-root main{min-width:0;padding:16px!important}.lf-stage{padding:6px}}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+</style>
 </head>
 <body class="app-bg">
 
@@ -933,7 +967,7 @@ const CFG = {
     return p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8;
   })(),
   CLOUD_NAME: "dxblnwvuq",
-  CLOUD_PRESET: "ml_default",
+  CLOUD_PRESET: "Firesocial",
   STAFF_EMAIL: "landra@infohorizon.it"
 };
 
@@ -963,7 +997,7 @@ const TARGET_GENDERS = ["Donna", "Uomo", "Unisex"];
 const SYSTEM_MODULES = [
   { id: "feed", name: "Home Editorial", desc: "Articoli e consigli cromatici", free: true },
   { id: "social", name: "Social Page", desc: "Lookbook e post delle sfilate", free: true },
-  { id: "mannequin", name: "Manichino Vettoriale", desc: "Silhouette interattiva Donna/Uomo", free: true },
+  { id: "mannequin", name: "Manichino 3D", desc: "Silhouette interattiva Donna/Uomo", free: true },
   { id: "orion", name: "Orion AI Concierge", desc: "Assistente virtuale armocromatico", free: false },
   { id: "wardrobe", name: "ArmoWardrobe Digital", desc: "Guardaroba generativo con meteo locale", free: false },
   { id: "video", name: "Masterclass Video 4K", desc: "Video tutorial ed eventi esclusivi", free: false },
@@ -1037,22 +1071,48 @@ async function groq({messages, json, maxTokens=3000, temperature=.6}){
   return (j.choices[0].message.content||"").trim();
 }
 
-async function uploadToCloudinary(file) {
-  try {
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("upload_preset", CFG.CLOUD_PRESET);
-    const r = await fetch(`https://api.cloudinary.com/v1_1/${CFG.CLOUD_NAME}/image/upload`, { method: "POST", body: fd });
-    if(r.ok) {
-      const data = await r.json();
-      return data.secure_url;
-    }
-  } catch(e) { console.warn("Cloudinary upload fallback:", e); }
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
-    reader.readAsDataURL(file);
-  });
+function validatePhoto(file){
+  if(!file?.size || file.size>20*1024*1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+    throw Error("Scegli una foto JPG, PNG, WebP, HEIC o AVIF fino a 20 MB.");
+}
+async function decodePhoto(file){
+  validatePhoto(file);
+  const img=new Image(), url=URL.createObjectURL(file);
+  try{
+    img.src=url;
+    await img.decode();
+    if(img.naturalWidth*img.naturalHeight>50000000)throw Error();
+    return img;
+  }catch{throw Error("Foto illeggibile o troppo grande. Prova con un JPG più piccolo.")}
+  finally{URL.revokeObjectURL(url)}
+}
+const encodePhoto=(canvas,type)=>new Promise((resolve,reject)=>
+  canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Conversione foto non riuscita")),type,.88));
+async function uploadToCloudinary(file,cutout=false){
+  let blob=file;
+  if(!cutout){
+    const img=await decodePhoto(file);
+    const c=document.createElement("canvas"),scale=Math.min(1,1920/Math.max(img.width,img.height));
+    c.width=Math.max(1,Math.round(img.width*scale)); c.height=Math.max(1,Math.round(img.height*scale));
+    const ctx=c.getContext("2d");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+    blob=await encodePhoto(c,"image/jpeg");
+    c.width=c.height=1;
+  }
+  const fd=new FormData();
+  fd.append("file",blob,cutout?"capo.png":"foto.jpg");
+  fd.append("upload_preset",CFG.CLOUD_PRESET);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+  try{
+    const r=await fetch(`https://api.cloudinary.com/v1_1/${CFG.CLOUD_NAME}/image/upload`,{method:"POST",body:fd,signal:controller.signal});
+    const data=await r.json().catch(()=>null);
+    if(!r.ok||!data?.secure_url?.startsWith(`https://res.cloudinary.com/${CFG.CLOUD_NAME}/image/upload/`))
+      throw Error(data?.error?.message||"Risposta Cloudinary non valida ("+r.status+")");
+    return data.secure_url;
+  }catch(e){
+    if(controller.signal.aborted||e instanceof TypeError)throw Error("Connessione a Cloudinary interrotta. Riprova.");
+    throw e;
+  }finally{clearTimeout(timer)}
 }
 
 const BrandLogo = () => html`
@@ -1208,15 +1268,20 @@ function LifecycleGate({children}){
 }
 async function lfPublishManual(collection,content) {
   if(!rtdb || auth?.currentUser?.email?.toLowerCase()!==CFG.STAFF_EMAIL.toLowerCase()) throw Error("Accesso staff richiesto.");
-  const key=push(ref(rtdb,collection)).key;
-  if(!key)throw Error("Impossibile creare il post.");
-  // Aggiornamento atomico: post e riattivazione si confermano o falliscono insieme.
-  await update(ref(rtdb),{
-    [collection+"/"+key]:{...content,createdAt:serverTimestamp(),manualPublication:true,authorUid:auth.currentUser.uid},
-    [LF_LIFECYCLE_PATH]:{lastManualPublicationAt:serverTimestamp(),publicationId:key,collection:collection}
-  });
+  const rows=Array.isArray(content)?content:[content];
+  if(!rows.length||rows.length>30)throw Error("Numero di post non valido.");
+  const changes={};
+  let key;
+  for(const [index,row] of rows.entries()){
+    key=push(ref(rtdb,collection)).key;
+    if(!key)throw Error("Impossibile creare il post.");
+    changes[collection+"/"+key]={...row,createdAt:serverTimestamp(),batchIndex:index,manualPublication:true,authorUid:auth.currentUser.uid};
+  }
+  changes[LF_LIFECYCLE_PATH+"/lastManualPublicationAt"]=serverTimestamp();
+  changes[LF_LIFECYCLE_PATH+"/publicationId"]=key;
+  changes[LF_LIFECYCLE_PATH+"/collection"]=collection;
+  await update(ref(rtdb),changes);
 }
-
 
 function LockedFeatureCard({ title, module }){
   const { userTier, setCheckoutTier, permissions } = useApp();
@@ -1353,23 +1418,25 @@ function Providers({children}){
 
   useEffect(() => {
     if(!auth) { setAuthReady(true); setProfileLoaded(true); return; }
+    let stopUser=()=>{},stopWardrobe=()=>{};
     const unsub = onAuthStateChanged(auth, u => {
+      stopUser();stopWardrobe();outfit={};setWardrobeItems([]);setProfileData(null);
       setUser(u);
       if(!u || !rtdb) setProfileLoaded(true); else setProfileLoaded(false);
       if(u && rtdb) {
-        onValue(ref(rtdb, "users/"+u.uid), snap => {
+        stopUser=onValue(ref(rtdb, "users/"+u.uid), snap => {
           const val = snap.val();
           if(val) setProfileData(val);
           setProfileLoaded(true);
         }, () => setProfileLoaded(true));
-        onValue(ref(rtdb, "wardrobe/"+u.uid), snap => {
+        stopWardrobe=onValue(ref(rtdb, "wardrobe/"+u.uid), snap => {
           const v = snap.val();
           setWardrobeItems(v ? Object.keys(v).map(id=>({id, ...v[id]})) : []);
         });
       }
       setAuthReady(true);
     });
-    return () => unsub();
+    return () => {unsub();stopUser();stopWardrobe()};
   }, []);
 
   useEffect(() => {
@@ -1459,15 +1526,8 @@ function Providers({children}){
 
     onValue(ref(rtdb, "socialPosts"), snap => {
       const v = snap.val();
-      if(v) setSocialPosts(Object.keys(v).map(id => ({id, ...v[id]})));
-      else {
-        const defaultPosts = {
-          "sp1": {id:"sp1", author:"LandraFashion Studio", caption:"❄️ Sfilata Capsule Invernale: Velluti profondi, sfumature bordeaux e dettagli oro metallico per sublimare la stagione fredda.", mediaUrl:"https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=900", likes:{}},
-          "sp2": {id:"sp2", author:"Landra AI Atelier", caption:"✨ Prova contrasto sottotono: Abbinamenti strategici e palette zaffiro ideali per l'Inverno Brillante.", mediaUrl:"https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=900", likes:{}},
-          "sp3": {id:"sp3", author:"Horizon Chroma Dept", caption:"⚜️ Gioielli e Accessori Sartoriali: Focus sulle armonie fredde e placcature in argento puro per outfit da sera.", mediaUrl:"https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=900", likes:{}}
-        };
-        set(ref(rtdb, "socialPosts"), defaultPosts);
-      }
+      setSocialPosts(Object.entries(v||{}).map(([id,row])=>({...row,id}))
+        .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(a.batchIndex||0)-(b.batchIndex||0)));
     });
 
     onValue(ref(rtdb, "stories"), snap => {
@@ -2194,16 +2254,35 @@ function isUnlockedTier(userTier, videoTier) {
   return false;
 }
 
+function PostGallery({post}){
+  const [index,setIndex]=useState(0),start=useRef(null);
+  const photos=Array.isArray(post.mediaUrls)&&post.mediaUrls.length?post.mediaUrls:[post.mediaUrl];
+  const current=Math.min(index,photos.length-1);
+  const move=step=>setIndex(Math.max(0,Math.min(photos.length-1,current+step)));
+  return html`<figure class="lf-gallery" onTouchStart=${e=>{start.current=e.touches[0]}}
+    onTouchEnd=${e=>{
+      const end=e.changedTouches[0],first=start.current;start.current=null;
+      if(!first||!end)return;
+      const dx=end.clientX-first.clientX;
+      if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(end.clientY-first.clientY))move(dx<0?1:-1);
+    }}>
+    <img key=${photos[current]} src=${photos[current]} loading="lazy" decoding="async" alt=${post.caption||"Look"}/>
+    ${photos.length>1&&html`<figcaption>
+      <button aria-label="Foto precedente" disabled=${current===0} onClick=${()=>move(-1)}>‹</button>
+      <span aria-live="polite">${current+1} / ${photos.length}</span>
+      <button aria-label="Foto successiva" disabled=${current===photos.length-1} onClick=${()=>move(1)}>›</button>
+    </figcaption>`}
+  </figure>`;
+}
+
 function SocialPageModule(){
   const {stories, socialPosts, user} = useApp();
   const [activeStory, setActiveStory] = useState(null);
 
   const likePost = async (id, likesObj) => {
     if(!rtdb || !user) return;
-    const likes = likesObj || {};
-    if(likes[user.uid]) delete likes[user.uid];
-    else likes[user.uid] = true;
-    await update(ref(rtdb, "socialPosts/"+id), {likes});
+    try{await set(ref(rtdb,"socialPosts/"+id+"/likes/"+user.uid),likesObj?.[user.uid]?null:true)}
+    catch{alert("Impossibile aggiornare il mi piace. Riprova.")}
   };
 
   return html`
@@ -2235,7 +2314,7 @@ function SocialPageModule(){
                 </div>
               </div>
               <p class="text-sm text-slate-100 whitespace-pre-line">${p.caption}</p>
-              ${p.mediaUrl && html`<img src=${p.mediaUrl} class="rounded-2xl max-h-96 w-full object-cover shadow-lg"/>`}
+              ${p.mediaUrl && html`<${PostGallery} post=${p}/>`}
               <div class="pt-2 flex items-center justify-between">
                 <button type="button" class="btn-ghost text-xs ${hasLiked?'on':''}" onClick=${()=>likePost(p.id, p.likes)}>
                   💙 ${likesCount} Mi Piace
@@ -2260,9 +2339,17 @@ function SocialPageModule(){
   `;
 }
 
-function Mannequin3D({gender,skin,hair,top,bottom,topTex,bottomTex}){
+let outfit={};
+function selectGarment(item){
+  const dress=/Abito/i.test(item.type),lower=/Pantaloni|Gonna|Jeans/i.test(item.type);
+  if(dress||outfit.dress)outfit={};
+  outfit[lower?"lower":"upper"]={colorHex:item.colorHex,scanUrl:item.scanUrl};
+  outfit.dress=dress;
+}
+function Mannequin3D({gender,skin,hair,top,bottom,topTex,bottomTex,dress}){
+  const [failed,setFailed]=useState(false),[textureError,setTextureError]=useState(false);
   const box=useRef(null), api=useRef({});
-  api.current.tex={topTex,bottomTex};
+  api.current.tex={topTex,bottomTex,dress};
   useEffect(()=>{
     let dead=false, raf=0, ro=null, r=null;
     import('https://esm.sh/three@0.160.0').then(T=>{
@@ -2273,11 +2360,11 @@ function Mannequin3D({gender,skin,hair,top,bottom,topTex,bottomTex}){
       r.domElement.style.cssText='display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab';
       el.appendChild(r.domElement);
       const sc=new T.Scene(), cam=new T.PerspectiveCamera(32,W()/H(),.1,50);
-      cam.position.set(0,.95,4.8); cam.lookAt(0,.85,0);
+      cam.position.set(0,1,4.2); cam.lookAt(0,.96,0);
       sc.add(new T.HemisphereLight(0xfff3dc,0x1a1815,1.1));
       const d=new T.DirectionalLight(0xffffff,1.6); d.position.set(2,3,3); sc.add(d);
-      const rim=new T.DirectionalLight(0xff3b5c,1.6); rim.position.set(-3,2,-2); sc.add(rim);
-      const rim2=new T.DirectionalLight(0x38e0a0,1.1); rim2.position.set(3,1,-3); sc.add(rim2);
+      const rim=new T.DirectionalLight(0xffceac,1.2); rim.position.set(-3,2,-2); sc.add(rim);
+      const rim2=new T.DirectionalLight(0x8dbaff,1.4); rim2.position.set(3,1,-3); sc.add(rim2);
       const M=(c,rg=.55,m=.05)=>new T.MeshStandardMaterial({color:c,roughness:rg,metalness:m,side:T.DoubleSide});
       const mk={skin:M(skin,.55),hair:M(hair,.35),top:M(top,.6),bottom:M(bottom,.6)}; api.current.mk=mk;
       const g=new T.Group(); sc.add(g);
@@ -2289,9 +2376,6 @@ function Mannequin3D({gender,skin,hair,top,bottom,topTex,bottomTex}){
       add(new T.SphereGeometry(.186,40,30),mk.hair,0,1.79,-.03,0,.96,F?1:.8,1);
       if(F){add(new T.CapsuleGeometry(.14,.46,8,18),mk.hair,0,1.5,-.1,0,1,1,.6);add(new T.SphereGeometry(.08,20,16),mk.hair,0,1.95,-.06)}
       add(new T.CylinderGeometry(.06,.07,.18,24),mk.skin,0,1.6,0);
-      // cappello di Natale
-      const hat=M(0xd6264a,.7), wh=M(0xffffff,.9);
-      const cone=add(new T.ConeGeometry(.17,.34,32),hat,.05,2.03,0,-.25); add(new T.TorusGeometry(.17,.035,12,40),wh,0,1.9,0).rotation.x=Math.PI/2; add(new T.SphereGeometry(.05,16,12),wh,.14,2.2,0);
       lathe(F?[[.001,.98],[.2,.98],[.17,1.1],[.19,1.28],[.24,1.45],[.2,1.56],[.001,1.57]]:[[.001,.98],[.23,.98],[.24,1.2],[.29,1.45],[.22,1.56],[.001,1.57]],mk.top);
       [-1,1].forEach(k=>{
         add(new T.CapsuleGeometry(.055,.62,8,16),mk.skin,k*(F?.31:.36),1.15,0,k*.12);
@@ -2304,25 +2388,69 @@ function Mannequin3D({gender,skin,hair,top,bottom,topTex,bottomTex}){
       if(F) lathe([[.36,.58],[.3,.7],[.2,.98],[.001,.98]],mk.bottom,.8);
       add(new T.CylinderGeometry(.5,.54,.05,56),M(0x7a0f2a,.3,.3),0,-.05,0);
       add(new T.TorusGeometry(.5,.01,8,72),M(0xf5c451,.25,.8),0,-.02,0).rotation.x=Math.PI/2;
-      // "infisso": capo scansionato applicato come decal fronte/retro
-      const dec=(w,h,y,z)=>{const m=new T.MeshBasicMaterial({transparent:true,alphaTest:.05,depthWrite:false});const a=new T.Mesh(new T.PlaneGeometry(w,h),m);a.position.set(0,y,z);a.visible=false;g.add(a);const b=new T.Mesh(a.geometry,m);b.position.set(0,y,-z);b.rotation.y=Math.PI;b.visible=false;g.add(b);return{a,b,m}};
-      const dt=dec(.7,.66,1.27,F?.17:.2), db=dec(.52,.95,.5,.13);
-      api.current.apply=()=>{const t=api.current.tex||{};[[dt,t.topTex],[db,t.bottomTex]].forEach(([o,src])=>{if(!src){o.a.visible=o.b.visible=false;return}new T.TextureLoader().load(src,x=>{x.colorSpace=T.SRGBColorSpace;o.m.map=x;o.m.needsUpdate=true;o.a.visible=o.b.visible=true})})};
+      // Pannelli curvi con UV del ritaglio.
+      function panel(){
+        const geo=new T.PlaneGeometry(1,1,32,1),p=geo.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const a=p.getX(i)*2.65;
+          p.setXYZ(i,Math.sin(a)/2,p.getY(i),Math.cos(a));
+        }
+        geo.computeVertexNormals();
+        const material=new T.MeshStandardMaterial({transparent:true,alphaTest:.1,roughness:.85});
+        const front=add(geo,material),back=add(geo,material);
+        back.rotation.y=Math.PI;
+        front.visible=back.visible=false;
+        return {front,back,material};
+      }
+      const dt=panel(),db=panel();
+      api.current.apply=()=>{
+        const t=api.current.tex;
+        setTextureError(false);
+        for(const [o,src,w,h,y,z] of [[dt,t.topTex,t.dress?.76:F?.72:.82,t.dress?1.26:.65,t.dress?.95:1.28,t.dress?.33:.215],[db,t.bottomTex,F?.76:.52,.96,.52,F?.315:.15]]){
+          for(const mesh of [o.front,o.back]){mesh.scale.set(w,h,z);mesh.position.y=y}
+          if(o.src===src)continue;
+          o.src=src;
+          o.front.visible=o.back.visible=false;
+          o.material.map?.dispose();o.material.map=null;
+          if(!src)continue;
+          new T.TextureLoader().load(src,x=>{
+            if(dead||o.src!==src){x.dispose();return}
+            x.colorSpace=T.SRGBColorSpace;o.material.map=x;o.material.needsUpdate=true;
+            o.front.visible=o.back.visible=true;
+          },undefined,()=>{if(!dead&&o.src===src){o.src=null;setTextureError(true)}});
+        }
+      };
       api.current.apply();
-      let ry=.5,vy=0,drag=false,lx=0,t0=0;
+      let ry=0,vy=0,drag=false,lx=0;
+      api.current.reset=()=>{ry=0;vy=0};
       const dn=e=>{drag=true;lx=e.clientX;vy=0;r.domElement.style.cursor='grabbing'};
       const mv=e=>{if(!drag)return;vy=(e.clientX-lx)*.012;ry+=vy;lx=e.clientX};
       const up=()=>{drag=false;r.domElement.style.cursor='grab'};
       r.domElement.addEventListener('pointerdown',dn);addEventListener('pointermove',mv);addEventListener('pointerup',up);
       ro=new ResizeObserver(()=>{r.setSize(W(),H());cam.aspect=W()/H();cam.updateProjectionMatrix()});ro.observe(el);
-      const loop=()=>{raf=requestAnimationFrame(loop);t0+=.02;if(!drag){vy*=.94;ry+=vy+.004}g.rotation.y=ry;g.position.y=Math.sin(t0)*.01;r.render(sc,cam)};loop();
-      api.current.off=()=>{r.domElement.removeEventListener('pointerdown',dn);removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};
-    }).catch(e=>console.warn('3D non disponibile',e));
-    return()=>{dead=true;cancelAnimationFrame(raf);if(ro)ro.disconnect();if(api.current.off)api.current.off();if(r){r.dispose();if(r.domElement.parentNode)r.domElement.parentNode.removeChild(r.domElement)}api.current.mk=null;api.current.apply=null};
+      const loop=()=>{raf=requestAnimationFrame(loop);if(document.hidden)return;
+        if(!drag){vy*=.9;ry+=vy}
+        g.rotation.y=ry;r.render(sc,cam)
+      };loop();
+      addEventListener("pointercancel",up);
+      api.current.off=()=>{
+        r.domElement.removeEventListener('pointerdown',dn);removeEventListener('pointermove',mv);removeEventListener('pointerup',up);
+        removeEventListener("pointercancel",up);
+        g.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()});
+      };
+    }).catch(()=>{if(!dead)setFailed(true)});
+    return()=>{dead=true;cancelAnimationFrame(raf);if(ro)ro.disconnect();api.current.off?.();api.current.off=null;api.current.reset=null;if(r){r.dispose();if(r.domElement.parentNode)r.domElement.parentNode.removeChild(r.domElement)}api.current.mk=null;api.current.apply=null};
   },[gender]);
   useEffect(()=>{const k=api.current.mk;if(!k)return;k.skin.color.set(skin);k.hair.color.set(hair);k.top.color.set(top);k.bottom.color.set(bottom)},[skin,hair,top,bottom,gender]);
-  useEffect(()=>{if(api.current.apply)api.current.apply()},[topTex,bottomTex]);
-  return html`<div ref=${box} style="width:100%;height:min(62vh,480px);min-height:340px;border-radius:24px;background:radial-gradient(circle at 50% 35%,#4a1426,#0a0610 72%)"></div>`;
+  useEffect(()=>{if(api.current.apply)api.current.apply()},[topTex,bottomTex,dress]);
+  return html`<div class="lf-stage">
+    <div ref=${box} hidden=${failed} style="height:clamp(340px,56dvh,500px)"></div>
+    ${failed?html`<div class="lf-flat"><small>Anteprima 2D · 3D non disponibile</small>
+      ${topTex&&html`<img src=${topTex} alt="Capo superiore"/>`}
+      ${bottomTex&&html`<img src=${bottomTex} alt="Capo inferiore"/>`}
+    </div>`:html`<button class="btn-ghost" onClick=${()=>api.current.reset?.()}>Vista frontale</button>`}
+    ${textureError&&html`<button onClick=${()=>api.current.apply?.()}>Foto non disponibile · Riprova</button>`}
+  </div>`;
 }
 
 function MannequinStudioModule(){
@@ -2330,12 +2458,15 @@ function MannequinStudioModule(){
   const [selectedGender, setSelectedGender] = useState(userGender || "Donna");
   const [skinColor, setSkinColor] = useState("#f5d0c5");
   const [hairColor, setHairColor] = useState("#3b2418");
-  const [topColor, setTopColor] = useState("#e11d48");
-  const [bottomColor, setBottomColor] = useState("#1e1b4b");
-  const [topTex, setTopTex] = useState(null);
-  const [bottomTex, setBottomTex] = useState(null);
-  const wear=(it)=>{const low=/Pantaloni|Gonna/.test(it.type||"");if(low){setBottomColor(it.colorHex||bottomColor);setBottomTex(it.scanUrl||null)}else{setTopColor(it.colorHex||topColor);setTopTex(it.scanUrl||null)}};
-  useEffect(()=>{try{const w=JSON.parse(sessionStorage.getItem("lf_wear")||"null");if(w){wear(w);sessionStorage.removeItem("lf_wear")}}catch(e){}},[]);
+  const [topColor,setTopColor]=useState(outfit.upper?.colorHex||"#864865");
+  const [bottomColor,setBottomColor]=useState(outfit.lower?.colorHex||"#24314b");
+  const [look,setLook]=useState({...outfit});
+  const topTex=look.upper?.scanUrl,bottomTex=look.lower?.scanUrl;
+  const wear=it=>{
+    selectGarment(it);setLook({...outfit});
+    if(outfit.upper?.colorHex)setTopColor(outfit.upper.colorHex);
+    if(outfit.lower?.colorHex)setBottomColor(outfit.lower.colorHex);
+  };
   return html`
     <div class="max-w-4xl mx-auto space-y-6">
       <div class="glass p-6 flex justify-between items-center gap-3 flex-wrap">
@@ -2346,7 +2477,7 @@ function MannequinStudioModule(){
         </div>
       </div>
       <div class="grid md:grid-cols-2 gap-6 items-start">
-        <div class="glass p-4"><${Mannequin3D} gender=${selectedGender} skin=${skinColor} hair=${hairColor} top=${topColor} bottom=${bottomColor} topTex=${topTex} bottomTex=${bottomTex}/></div>
+        <div class="glass p-4"><${Mannequin3D} gender=${selectedGender} skin=${skinColor} hair=${hairColor} top=${topColor} bottom=${bottomColor} topTex=${topTex} bottomTex=${bottomTex} dress=${look.dress}/></div>
         <div class="glass p-6 space-y-4 text-xs">
           <h3 class="font-bold text-white text-sm border-b border-sky-500/20 pb-2">Personalizza Palette Silhouette</h3>
           <label class="flex justify-between items-center text-slate-300"><span>Colore Top / Capo Superiore</span><input type="color" value=${topColor} onInput=${e=>setTopColor(e.target.value)} class="h-8 w-12 bg-transparent cursor-pointer rounded"/></label>
@@ -2355,7 +2486,7 @@ function MannequinStudioModule(){
           <label class="flex justify-between items-center text-slate-300"><span>Incarnato Sottotono</span><input type="color" value=${skinColor} onInput=${e=>setSkinColor(e.target.value)} class="h-8 w-12 bg-transparent cursor-pointer rounded"/></label>
           <h3 class="font-bold text-white text-sm border-b border-sky-500/20 pb-2 pt-2">Indossa dal guardaroba</h3>
           <div class="lf-row">${(wardrobeItems||[]).length===0?html`<span class="text-slate-300">Nessun capo: scansionane uno nel Guardaroba.</span>`:(wardrobeItems||[]).map(it=>html`<button type="button" key=${it.id} class="lf-insp" style=${{width:"96px",height:"120px",backgroundColor:it.colorHex,backgroundImage:it.scanUrl?`url(${it.scanUrl})`:"none",backgroundSize:"contain",backgroundRepeat:"no-repeat",backgroundPosition:"center"}} onClick=${()=>wear(it)}><span>${it.name}</span></button>`)}</div>
-          <button type="button" class="btn-ghost w-full" onClick=${()=>{setTopTex(null);setBottomTex(null)}}>Togli capi scansionati</button>
+          <button type="button" class="btn-ghost w-full" onClick=${()=>{outfit={};setLook({});setTopColor("#864865");setBottomColor("#24314b")}}>Togli capi scansionati</button>
         </div>
       </div>
     </div>`;
@@ -2371,42 +2502,61 @@ function WardrobeModule(){
   const [qColor, setQColor] = useState("#2563eb");
   const [qCity, setQCity] = useState(profileData?.city || "Brescia");
   const [busy, setBusy] = useState(false);
-  const scanRef=useRef(null);
+
   const [scanMsg,setScanMsg]=useState("");
-  const scanGarment=async(file)=>{
-    const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(file)});
-    const k=Math.min(1,320/Math.max(img.width,img.height)),w=Math.max(8,Math.round(img.width*k)),h=Math.max(8,Math.round(img.height*k));
-    const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,w,h);URL.revokeObjectURL(img.src);
-    const im=x.getImageData(0,0,w,h),p=im.data;let br=0,bg=0,bb=0,n=0;
-    const sample=(i,j)=>{const o=(j*w+i)*4;br+=p[o];bg+=p[o+1];bb+=p[o+2];n++};
-    for(let i=0;i<w;i++){sample(i,0);sample(i,h-1)}for(let j=0;j<h;j++){sample(0,j);sample(w-1,j)}
-    br/=n;bg/=n;bb/=n;const tol=60;
-    const near=o=>Math.abs(p[o]-br)+Math.abs(p[o+1]-bg)+Math.abs(p[o+2]-bb)<tol*1.6;
+  const [preview,setPreview]=useState(null);
+  const scanGarment=async(file,tolerance)=>{
+    const img=await decodePhoto(file);
+    const k=Math.min(1,768/Math.max(img.width,img.height)),w=Math.round(img.width*k),h=Math.round(img.height*k);
+    if(Math.min(w,h)<32)throw Error("Usa una foto più grande.");
+    const c=document.createElement("canvas");c.width=w;c.height=h;
+    const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,w,h);
+    const im=x.getImageData(0,0,w,h),p=im.data,edges=[[],[],[]];
+    function sample(q){
+      if(p[q*4+3]>128)edges.forEach((v,i)=>v.push(p[q*4+i]));
+    }
+    for(let i=0;i<w;i++){sample(i);sample(i+w*(h-1))}
+    for(let j=0;j<h;j++){sample(j*w);sample(j*w+w-1)}
+    const [br,bg,bb]=edges.map(v=>v.sort((a,b)=>a-b)[v.length>>1]);
+    const opaque=edges[0].length>w+h;
+    const near=o=>p[o+3]<32||opaque&&Math.abs(p[o]-br)+Math.abs(p[o+1]-bg)+Math.abs(p[o+2]-bb)<tolerance;
     const seen=new Uint8Array(w*h),st=[];
     const push=(i,j)=>{if(i<0||j<0||i>=w||j>=h)return;const q=j*w+i;if(seen[q])return;if(!near(q*4))return;seen[q]=1;st.push(q)};
     for(let i=0;i<w;i++){push(i,0);push(i,h-1)}for(let j=0;j<h;j++){push(0,j);push(w-1,j)}
     while(st.length){const q=st.pop(),i=q%w,j=(q/w)|0;push(i+1,j);push(i-1,j);push(i,j+1);push(i,j-1)}
     const bins={};let minX=w,maxX=0,minY=h,maxY=0,cnt=0;
-    for(let q=0;q<w*h;q++){const o=q*4;if(seen[q]){p[o+3]=0;continue}cnt++;const i=q%w,j=(q/w)|0;if(i<minX)minX=i;if(i>maxX)maxX=i;if(j<minY)minY=j;if(j>maxY)maxY=j;const key=(p[o]>>5)+","+(p[o+1]>>5)+","+(p[o+2]>>5);const b=bins[key]||(bins[key]=[0,0,0,0]);b[0]++;b[1]+=p[o];b[2]+=p[o+1];b[3]+=p[o+2]}
-    if(cnt<w*h*.04) throw new Error("Capo non rilevato: usa uno sfondo uniforme");
+    for(let q=0;q<w*h;q++){const o=q*4;if(seen[q]||p[o+3]<32){p[o+3]=0;continue}cnt++;const i=q%w,j=(q/w)|0;if(i<minX)minX=i;if(i>maxX)maxX=i;if(j<minY)minY=j;if(j>maxY)maxY=j;const key=(p[o]>>5)+","+(p[o+1]>>5)+","+(p[o+2]>>5);const b=bins[key]||(bins[key]=[0,0,0,0]);b[0]++;b[1]+=p[o];b[2]+=p[o+1];b[3]+=p[o+2]}
+    if(cnt<w*h*.04||cnt>w*h*.95) throw new Error("Capo non rilevato: usa uno sfondo uniforme");
     x.putImageData(im,0,0);
     const best=Object.values(bins).sort((a,b)=>b[0]-a[0])[0];
     const hex="#"+[1,2,3].map(i=>Math.round(best[i]/best[0]).toString(16).padStart(2,"0")).join("");
     const cw=maxX-minX+1,ch=maxY-minY+1,o2=document.createElement("canvas");o2.width=cw;o2.height=ch;o2.getContext("2d").drawImage(c,minX,minY,cw,ch,0,0,cw,ch);
-    return {url:o2.toDataURL("image/png"),hex,tall:ch/cw};
+    return {url:o2.toDataURL("image/png"),blob:await encodePhoto(o2,"image/png"),hex};
   };
-  const onScan=async(e)=>{
-    const f=e.target.files&&e.target.files[0];e.target.value="";if(!f||!rtdb||!user)return;
-    setBusy(true);setScanMsg("Scansione in corso…");
+  const [source,setSource]=useState(null),[tol,setTol]=useState(96);
+  const analyze=async(file,threshold)=>{
+    if(!file||busy)return;
+    setSource(file);setBusy(true);setPreview(null);setScanMsg("Ritaglio in corso…");
     try{
-      const s=await scanGarment(f);
-      const type=/Pantaloni|Gonna/.test(qType)||s.tall>1.5&&qType==="Abito da Sera"?qType:qType;
-      await push(ref(rtdb,"wardrobe/"+user.uid),{name:type+" scansionato",type,colorHex:s.hex,scanUrl:s.url,scanned:true,city:qCity,desc:"Capo acquisito dalla fotocamera: sfondo rimosso e colore dominante "+s.hex.toUpperCase()+".",createdAt:serverTimestamp()});
-      setScanMsg("Capo aggiunto! Premi «Indossa» per vederlo sul manichino.");
-    }catch(err){setScanMsg(err.message||"Scansione non riuscita")}
-    setBusy(false);
+      setPreview(await scanGarment(file,threshold));
+      setScanMsg("Controlla bordi e categoria. Solo il ritaglio sarà caricato se scegli Salva.");
+    }catch(err){setScanMsg(err.message)}
+    finally{setBusy(false)}
   };
-  const wearOn=(item)=>{try{sessionStorage.setItem("lf_wear",JSON.stringify({type:item.type,colorHex:item.colorHex,scanUrl:item.scanUrl||null}))}catch(e){}dispatchEvent(new CustomEvent("lf-tab",{detail:"mannequin"}))};
+  const onScan=e=>{const f=e.target.files[0];e.target.value="";analyze(f,tol)};
+  const wearOn=item=>{selectGarment(item);dispatchEvent(new CustomEvent("lf-tab",{detail:"mannequin"}))};
+  const saveScan=async()=>{
+    if(!preview||busy||!user||!rtdb)return;
+    setBusy(true);setScanMsg("Salvataggio in corso…");
+    try{
+      const scanUrl=preview.remote||await uploadToCloudinary(preview.blob,true);
+      setPreview({...preview,remote:scanUrl});
+      if(auth.currentUser?.uid!==user.uid)throw Error("Sessione terminata");
+      await push(ref(rtdb,"wardrobe/"+user.uid),{name:qType+" scansionato",type:qType,colorHex:preview.hex,scanUrl,scanned:true,city:qCity,desc:"Colore dominante "+preview.hex.toUpperCase(),createdAt:serverTimestamp()});
+      setPreview(null);setSource(null);setScanMsg("Capo salvato. Scegli Indossa per abbinarlo.");
+    }catch(err){setScanMsg(err.message)}
+    finally{setBusy(false)}
+  };
 
   if(!canAccess("wardrobe")) return html`<${LockedFeatureCard} title="ArmoWardrobe Digital" module="wardrobe" />`;
 
@@ -2452,15 +2602,32 @@ function WardrobeModule(){
 
   return html`
     <div class="space-y-6 max-w-4xl mx-auto">
-      <div class="glass p-6 flex justify-between items-center">
-        <div>
-          <h2 class="text-xl font-serif font-bold text-white flex items-center gap-2">
-            <${SvgIcon} name="wardrobe" className="w-6 h-6 text-sky-400" /> ArmoWardrobe Digital Generativo
-          </h2>
-          <p class="text-xs text-sky-200 mt-1">${scanMsg} Generazione capo guidata da IA con dati meteo approssimativi di <b>${qCity}</b>.</p>
-        </div>
-        <div class="flex gap-2 flex-wrap"><input ref=${scanRef} type="file" accept="image/*" capture="environment" style="display:none" onChange=${onScan}/><button type="button" class="btn text-xs" disabled=${busy} onClick=${()=>scanRef.current&&scanRef.current.click()}>📷 Scansiona capo</button><button type="button" class="btn-ghost text-xs" onClick=${()=>setStep(2)}>+ Genera Capo Digital</button></div>
-      </div>
+      <section class="glass lf-scan">
+        <small>ATELIER  /  GUARDAROBA</small>
+        <h2 class="font-serif text-2xl">Prova un capo</h2>
+        <p>Fotografa un solo capo disteso su fondo uniforme a contrasto. Lascia libero il bordo.</p>
+        <fieldset disabled=${busy} class="lf-composer">
+          <label>Categoria
+            <select class="field" value=${qType} onChange=${e=>setQType(e.target.value)}>
+              ${["Giacca/Cappotto","Top","Maglioncino/Cardigan","Abito da Sera","Pantaloni","Gonna"].map(v=>html`<option value=${v}>${v}</option>`)}
+            </select>
+          </label>
+          <div class="lf-actions">
+            <label class="lf-pick">Fotocamera<input type="file" accept="image/*" capture="environment" onChange=${onScan}/></label>
+            <label class="lf-pick">Galleria<input type="file" accept="image/*" onChange=${onScan}/></label>
+          </div>
+          ${source&&html`<label>Rimozione sfondo · ${tol}
+            <input type="range" min="10" max="260" value=${tol} onChange=${e=>{const v=+e.target.value;setTol(v);analyze(source,v)}}/>
+          </label>`}
+          ${preview&&html`<div class="lf-cut"><img src=${preview.url} alt="Ritaglio del capo"/><b style=${{borderColor:preview.hex}}>${preview.hex}</b></div>
+            <div class="lf-actions">
+              <button class="btn-ghost" onClick=${()=>wearOn({type:qType,colorHex:preview.hex,scanUrl:preview.url})}>Prova senza salvare</button>
+              <button class="btn" onClick=${saveScan}>Salva nel guardaroba</button>
+            </div>`}
+        </fieldset>
+        <p role="status">${scanMsg}</p>
+        <button type="button" class="btn-ghost text-xs" onClick=${()=>setStep(2)}>＋ Genera un capo con IA</button>
+      </section>
 
       ${step === 2 && html`
         <div class="glass p-6 space-y-4 border border-sky-500/40">
@@ -2472,7 +2639,7 @@ function WardrobeModule(){
                 <option value="Giacca/Cappotto">Giacca / Cappotto</option>
                 <option value="Maglioncino/Cardigan">Maglioncino / Cardigan</option>
                 <option value="Abito da Sera">Abito da Sera</option>
-                <option value="Pantaloni/Gonna">Pantaloni / Gonna</option>
+                <option>Top</option><option>Pantaloni</option><option>Gonna</option>
               </select>
             </label>
 
@@ -2914,7 +3081,26 @@ function CmsDashboard(){
   const [prodFile, setProdFile] = useState(null);
 
   const [socialCaption, setSocialCaption] = useState("");
-  const [socialFile, setSocialFile] = useState(null);
+  const [grouped,setGrouped]=useState(true);
+  const [drafts,setDrafts]=useState([]),[statusText,report]=useState(""),[posting,setPosting]=useState(false);
+  const previews=useRef(new Set()),saving=useRef(false),uploaded=useRef(new WeakMap());
+  useEffect(()=>()=>previews.current.forEach(url=>URL.revokeObjectURL(url)),[]);
+  const releasePreview=url=>{URL.revokeObjectURL(url);previews.current.delete(url)};
+  const addPhotos=e=>{
+    const files=Array.from(e.target.files);e.target.value="";
+    if(files.length+drafts.length>30)return report("Seleziona al massimo 30 foto per volta.");
+    try{files.forEach(validatePhoto)}catch(err){return report(err.message)}
+    setDrafts([...drafts,...files.map(file=>{
+      const url=URL.createObjectURL(file);previews.current.add(url);
+      return {url,file,caption:""};
+    })]);
+    report("");
+  };
+  const publish=async action=>{
+    if(saving.current)return;
+    saving.current=true;setPosting(true);
+    try{await action()}catch(e){alert(e.message)}finally{saving.current=false;setPosting(false)}
+  };
   const [storyTitle, setStoryTitle] = useState("");
   const [storyFile, setStoryFile] = useState(null);
 
@@ -2970,7 +3156,8 @@ function CmsDashboard(){
 
   useEffect(() => {
     if(!rtdb) return;
-    onValue(ref(rtdb, "expert_chats"), snap => {
+    if(!isStaff)return;
+    return onValue(ref(rtdb, "expert_chats"), snap => {
       const v = snap.val();
       if(v) {
         const chats = Object.keys(v).map(uid => ({uid, ...v[uid]}));
@@ -2982,7 +3169,8 @@ function CmsDashboard(){
 
   useEffect(() => {
     if(!rtdb || !selectedChatUser) return;
-    onValue(ref(rtdb, `expert_chats/${selectedChatUser}/messages`), snap => {
+    if(!isStaff)return;
+    return onValue(ref(rtdb, `expert_chats/${selectedChatUser}/messages`), snap => {
       const v = snap.val();
       if(v) setChatMessages(Object.keys(v).map(k => ({id:k, ...v[k]})));
       else setChatMessages([]);
@@ -3121,15 +3309,36 @@ function CmsDashboard(){
   };
 
   const saveSocialPost = async () => {
-    if(!socialCaption.trim() || !rtdb) return;
-    let mediaUrl = socialFile ? await uploadToCloudinary(socialFile) : "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800";
-    try {
-      await lfPublishManual("socialPosts", {
-        author: "LandraFashion Studio", caption: socialCaption, mediaUrl, likes: {}
-      });
-    } catch(e) { alert("Pubblicazione non riuscita: "+e.message); return; }
-    setSocialCaption(""); setSocialFile(null);
-    alert("Post pubblicato sulla Social Page");
+    if(!rtdb||!drafts.length&&!socialCaption.trim())return;
+    try{
+      const posts=[],queue=drafts.length?drafts:[{caption:socialCaption}];
+      let next=0,done=0,failure;
+      async function worker(){
+        while(!failure&&next<queue.length){
+          const index=next++,{file,caption}=queue[index];
+          try{
+            let mediaUrl=file?uploaded.current.get(file):null;
+            if(file&&!mediaUrl){
+              mediaUrl=await uploadToCloudinary(file);
+              uploaded.current.set(file,mediaUrl);
+            }
+            posts[index]={author:"LandraFashion Studio",caption:caption.trim()||socialCaption.trim(),mediaUrl};
+            report(`Preparazione · ${++done} di ${queue.length}`);
+          }catch(err){failure=Error(`Foto ${index+1} · ${err.message}`)}
+        }
+      }
+      report("Preparazione in corso…");
+      await Promise.all([worker(),worker()]);
+      if(failure)throw failure;
+      report("In attesa della conferma di Firebase…");
+      if(grouped&&posts.length>1){
+        const mediaUrls=posts.map(p=>p.mediaUrl);
+        posts.splice(0,posts.length,{...posts[0],caption:socialCaption.trim(),mediaUrls});
+      }
+      await lfPublishManual("socialPosts",posts);
+      drafts.forEach(d=>releasePreview(d.url));
+      setDrafts([]);setSocialCaption("");report(posts.length===1?"Post pubblicato":posts.length+" post pubblicati");
+    }catch(e){report(e.message+" · Nessun post pubblicato. Riprova.");}
   };
 
   const saveStory = async () => {
@@ -3547,10 +3756,25 @@ function CmsDashboard(){
 
             <div class="grid lg:grid-cols-2 gap-6">
               <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
-                <h3 class="font-bold text-cyan-400 text-sm">Pubblica Post nella Social Page</h3>
-                <textarea class="field bg-slate-950 border-slate-800" rows="3" placeholder="Didascalia post..." value=${socialCaption} onInput=${e=>setSocialCaption(e.target.value)}></textarea>
-                <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" onChange=${e=>setSocialFile(e.target.files[0])}/>
-                <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500 w-full" onClick=${saveSocialPost}>Pubblica Post Social</button>
+                <h3 class="text-xl font-serif">Nuova pubblicazione</h3>
+                <fieldset disabled=${posting} class="lf-composer">
+                  <label class="lf-pick">＋ Aggiungi foto · ${drafts.length}/30
+                    <input type="file" multiple accept="image/*" onChange=${addPhotos}/>
+                  </label>
+                  <select class="field" aria-label="Tipo di pubblicazione" value=${grouped?"gallery":"single"} onChange=${e=>setGrouped(e.target.value==="gallery")}>
+                    <option value="gallery">Un post · fino a 30 foto</option>
+                    <option value="single">Post separati · uno per foto</option>
+                  </select>
+                  <small>${grouped?"La prima foto sarà la copertina.":"Le didascalie singole hanno precedenza su quella comune."}</small>
+                  <textarea class="field" rows="2" placeholder="Didascalia comune" value=${socialCaption} onInput=${e=>setSocialCaption(e.target.value)}></textarea>
+                  ${drafts.map((d,i)=>html`<div key=${d.url} class="lf-draft">
+                    <img loading="lazy" decoding="async" src=${d.url} alt=${"Foto "+(i+1)}/>
+                    ${grouped?html`<span>${i===0?"Copertina":"Foto "+(i+1)}</span>`:html`<textarea class="field" rows="2" placeholder=${"Didascalia "+(i+1)} value=${d.caption} onInput=${e=>setDrafts(drafts.map(x=>x===d?{...d,caption:e.target.value}:x))}></textarea>`}
+                    <button type="button" aria-label=${"Rimuovi foto "+(i+1)} onClick=${()=>{releasePreview(d.url);setDrafts(drafts.filter(x=>x!==d))}}>×</button>
+                  </div>`)}
+                  <button type="button" class="btn w-full" disabled=${!drafts.length&&!socialCaption.trim()} onClick=${()=>publish(saveSocialPost)}>${posting?"Attendi…":"Pubblica "+(grouped?1:drafts.length||1)+" post"}</button>
+                </fieldset>
+                <p role="status" class="text-sm">${statusText}</p>
 
                 <div class="pt-4 border-t border-slate-800 space-y-2">
                   <h4 class="font-bold text-white text-xs">Post Social Esistenti (${socialPosts.length})</h4>
@@ -3568,8 +3792,8 @@ function CmsDashboard(){
               <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4">
                 <h3 class="font-bold text-cyan-400 text-sm">Aggiungi Storie (Auto-eliminazione 24h)</h3>
                 <input class="field bg-slate-950 border-slate-800" placeholder="Titolo Storia" value=${storyTitle} onInput=${e=>setStoryTitle(e.target.value)}/>
-                <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" onChange=${e=>setStoryFile(e.target.files[0])}/>
-                <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500 w-full" onClick=${saveStory}>Pubblica Storia</button>
+                <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" disabled=${posting} onChange=${e=>{setStoryFile(e.target.files[0]);e.target.value=""}}/><small>${storyFile?.name}</small>
+                <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500 w-full" disabled=${posting} onClick=${()=>publish(saveStory)}>Pubblica Storia</button>
 
                 <div class="pt-4 border-t border-slate-800 space-y-2">
                   <h4 class="font-bold text-white text-xs">Storie Attive (${stories.length})</h4>
@@ -3602,9 +3826,9 @@ function CmsDashboard(){
                 ${TARGET_GENDERS.map(g=>html`<option key=${g} value=${g}>Target Sesso: ${g}</option>`)}
               </select>
             </div>
-            <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" onChange=${e=>setArtFile(e.target.files[0])}/>
+            <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" disabled=${posting} onChange=${e=>{setArtFile(e.target.files[0]);e.target.value=""}}/><small>${artFile?.name}</small>
             <textarea class="field bg-slate-950 border-slate-800" rows="5" placeholder="Contenuto editoriale..." value=${artBody} onInput=${e=>setArtBody(e.target.value)}></textarea>
-            <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500" onClick=${saveArticle}>Pubblica & Fissa nel Feed (12h)</button>
+            <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500" disabled=${posting} onClick=${()=>publish(saveArticle)}>Pubblica & Fissa nel Feed (12h)</button>
 
             <div class="pt-6 border-t border-slate-800 space-y-2">
               <h4 class="font-bold text-white text-sm">Articoli Esistenti Nel Feed (${articles.length})</h4>
@@ -3639,8 +3863,8 @@ function CmsDashboard(){
                 ${TARGET_GENDERS.map(g=>html`<option key=${g} value=${g}>Target Sesso: ${g}</option>`)}
               </select>
             </div>
-            <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" onChange=${e=>setProdFile(e.target.files[0])}/>
-            <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500" onClick=${saveProduct}>Carica Prodotto nello Shop</button>
+            <input type="file" class="field bg-slate-950 border-slate-800 text-xs" accept="image/*" disabled=${posting} onChange=${e=>{setProdFile(e.target.files[0]);e.target.value=""}}/><small>${prodFile?.name}</small>
+            <button type="button" class="btn bg-cyan-600 hover:bg-cyan-500" disabled=${posting} onClick=${()=>publish(saveProduct)}>Carica Prodotto nello Shop</button>
 
             <div class="pt-6 border-t border-slate-800 space-y-2">
               <h4 class="font-bold text-white text-sm">Prodotti Attivi nello Shop (${products.length})</h4>
@@ -3696,7 +3920,7 @@ function FloatStaff(){
 }
 
 /* ===== LUXE UI helpers ===== */
-const HERO_IMG="./img/hero.jpg"; // foto hero (opzionale): se manca resta lo sfondo oro/rubino
+const HERO_IMG="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1100";
 const ICONS={
 search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
 bell:'<path d="M6 9a6 6 0 0112 0c0 6 2 7 2 8H4c0-1 2-2 2-8z"/><path d="M10 20a2 2 0 004 0"/>',
@@ -3751,7 +3975,7 @@ function Shell(){
       ${tab==="feed"&&html`
       <div class="lf-greet"><h2 class="font-serif">Ciao${name?" "+name:""},</h2><p>oggi è il giorno perfetto per brillare ✨</p></div>
       <button type="button" class="lf-search" onClick=${()=>setSheet("search")}><${LI} n="search"/><span>Cerca colori, outfit, stili, tendenze…</span></button>
-      <section class="lf-hero3" style=${{"--hero":"url("+HERO_IMG+")"}}>
+      <section class="lf-hero3" style=${{"--hero":"url("+(img(arts[0])||HERO_IMG)+")"}}>
         <h1>Scopri il tuo<br/>colore<br/><em>perfetto</em></h1>
         <p>L’armocromia incontra l’AI</p>
         <button type="button" class="btn lf-cta2" onClick=${()=>go("orion")}>Inizia l’analisi <span class="lf-arr"><${LI} n="arrow"/></span></button>
@@ -3760,7 +3984,7 @@ function Shell(){
       <nav class="lf-qn" aria-label="Moduli">${SYSTEM_MODULES.map(m=>html`<button type="button" key=${m.id} class="lf-qi ${tab===m.id?"cur":""}" onClick=${()=>go(m.id)}><i><${SvgIcon} name=${mi(m.id)} className="w-5 h-5"/></i><span>${SHORT[m.id]}</span></button>`)}</nav>
       ${tab==="feed"&&html`
       <div class="lf-grid">
-        <button type="button" class="lf-w" style="--a:#2f6fe0;--b:#10306e" onClick=${()=>setHrs(!hrs)}><small>🎄 Al Natale</small><b>${hrs?days*24+" ore":days+" giorni"}</b><small>tocca per cambiare</small></button>
+        <button type="button" class="lf-w" style="--a:#73435b;--b:#341d37" onClick=${()=>go("mannequin")}><small>Atelier</small><b>Prova 3D</b><span>Abbina i tuoi capi →</span></button>
         <button type="button" class="lf-w" style="--a:#4aa3e8;--b:#12467c" onClick=${()=>setSheet("season")}><small>☁ ${season}</small><b>${wx[0]}</b><small>${wx[1]}</small></button>
         <button type="button" class="lf-w" style="--a:#6a7be0;--b:#232f7a" onClick=${()=>go("wardrobe")}><small>👗 Guardaroba</small><b>${(wardrobeItems||[]).length} capi</b><small>scansiona e indossa</small></button>
         <button type="button" class="lf-w" style="--a:#8fc0ff;--b:#2a5fa8" onClick=${()=>setCheckoutTier(userTier==="free"?"pro":userTier)}><small>✦ Piano</small><b style="text-transform:capitalize">${userTier}</b><small>${userTier==="free"?"passa a Pro":"attivo"}</small></button>
